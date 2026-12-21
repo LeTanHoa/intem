@@ -21,9 +21,10 @@ export default function LabelPreset() {
         ...(o.type === 'text' ? { fontSize: Math.max(4, o.fontSize * scale) } : {})
       }))
       patchTemplate({ widthMm: 35, heightMm: 22, objects: fitted })
-      patchPrintSettings({ columns: 3, gapMm: 0, marginMm: 0 })
+      // LABEL MATRIX: Across 3, Down 1, Left/Right 0.098 in ≈ 2.5 mm.
+      patchPrintSettings({ columns: 3, gapMm: 0, marginXmm: 2.5, marginYmm: 0, orientation: 'landscape' })
       setLabelPreset('decal-35x22x3')
     } else setLabelPreset(null)
   }
-  return <div className="border-b border-sky-200 bg-sky-50 px-4 py-2"><label className="flex cursor-pointer items-center gap-2 text-sm text-sky-950"><input type="checkbox" checked={enabled} onChange={e => toggle(e.target.checked)}/><span><b>Decal mã vạch 35 × 22 mm × 3 tem ngang</b><span className="ml-2 text-xs text-sky-700">Tự đặt tem 35 × 22 mm, in 3 tem/hàng, lề và khe hở 0 mm.</span></span></label></div>
+  return <div className="border-b border-sky-200 bg-sky-50 px-4 py-2"><label className="flex cursor-pointer items-center gap-2 text-sm text-sky-950"><input type="checkbox" checked={enabled} onChange={e => toggle(e.target.checked)}/><span><b>Decal mã vạch 35 × 22 mm × 3 tem ngang</b><span className="ml-2 text-xs text-sky-700">LABEL MATRIX: Across 3, Down 1, trang 110 × 22 mm, lề trái/phải 2.5 mm.</span></span></label></div>
 }

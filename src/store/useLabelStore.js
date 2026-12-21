@@ -5,13 +5,14 @@ const id = () => crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`
 export const makeText = () => ({ id: id(), type: 'text', x: 4, y: 4, width: 35, height: 7, rotation: 0, text: 'Văn bản mới', textMode: 'literal', textField: '', fontFamily: 'Arial', fontSize: 12, fontStyle: 'normal', align: 'left', fill: '#111827' })
 export const makeBarcode = () => ({ id: id(), type: 'barcode', x: 4, y: 14, width: 42, height: 12, rotation: 0, symbology: 'code128', value: '1234567890', valueMode: 'literal', valueField: '', showText: true, barWidth: 2 })
 export const makeImage = (src) => ({ id: id(), type: 'image', x: 4, y: 4, width: 15, height: 10, rotation: 0, src })
-const initialTemplate = { widthMm: 50, heightMm: 30, dpi: 203, objects: [] }
+// Mặc định theo cuộn decal 35 x 22 mm, 3 tem ngang (LABEL MATRIX: Across 3).
+const initialTemplate = { widthMm: 35, heightMm: 22, dpi: 203, objects: [] }
 
 export const useLabelStore = create((set, get) => ({
   template: initialTemplate, selectedId: null, zoom: 2, showGrid: true, snapToGrid: true, error: '',
   columns: [], rows: [], selectedRows: [], previewIndex: 0,
-  printSettings: { columns: 1, gapMm: 2, marginMm: 2 },
-  labelPreset: null,
+  printSettings: { columns: 3, gapMm: 0, marginXmm: 2.5, marginYmm: 0, orientation: 'landscape' },
+  labelPreset: 'decal-35x22x3',
   setTemplate: (template) => set({ template, selectedId: null }),
   patchTemplate: (patch) => set((s) => ({ template: { ...s.template, ...patch } })),
   addObject: (object) => set((s) => ({ template: { ...s.template, objects: [...s.template.objects, object] }, selectedId: object.id })),
