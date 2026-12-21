@@ -1,0 +1,16 @@
+# Dependencies are platform-specific and must be installed by Vercel on Linux.
+node_modules/
+
+# Generated build output
+dist/
+
+# Vercel local project metadata
+.vercel/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Logs
+npm-debug.log*
