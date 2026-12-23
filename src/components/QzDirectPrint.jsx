@@ -23,25 +23,43 @@ function directHtml(template, rows, columns, gap, marginX, marginY) {
 }
 
 const loadImage = source => new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = reject; image.src = source })
+const zplOrientation = rotation => ({ 0: 'N', 90: 'R', 180: 'I', 270: 'B' })[(((Number(rotation) % 360) + 360) % 360)] || null
+// ^FH keeps control characters in Code 128 data from being interpreted as ZPL.
+const zplValue = value => String(value ?? '').replace(/\\/g, '\\5C').replace(/\^/g, '\\5E').replace(/~/g, '\\7E')
+const linearModules = (symbology, value) => symbology === 'code39' ? 16 * String(value).length + 35 : (symbology === 'ean13' || symbology === 'upca' ? 95 : symbology === 'ean8' ? 67 : 11 * String(value).length + 35)
+function nativeZplBarcode(object, value, x, y, width, height) {
+  const orientation = zplOrientation(object.rotation), text = zplValue(value), symbology = object.symbology || 'code128'
+  if (!orientation || !text) return ''
+  if (symbology === 'qrcode') { const modules = Math.max(21, 17 + 4 * Math.ceil(Math.sqrt(text.length / 2))), magnification = Math.max(1, Math.min(10, Math.floor(Math.min(width, height) / modules))); return `^FO${x},${y}^BQN,2,${magnification}^FH\\^FDQA,${text}^FS` }
+  if (!['code128', 'code39', 'ean13', 'ean8', 'upca'].includes(symbology)) return ''
+  const readable = object.showText ? 'Y' : 'N', barHeight = Math.max(1, height - (object.showText ? 16 : 0)), prefix = `^FO${x},${y}^BY${Math.max(1, Math.min(10, Math.floor(width / linearModules(symbology, text))))},2,${barHeight}`
+  if (symbology === 'code39') return `${prefix}^B3${orientation},${barHeight},${readable},N^FH\\^FD${text}^FS`
+  if (symbology === 'ean13') return `${prefix}^BE${orientation},${barHeight},${readable}^FH\\^FD${text}^FS`
+  if (symbology === 'ean8') return `${prefix}^B8${orientation},${barHeight},${readable}^FH\\^FD${text}^FS`
+  if (symbology === 'upca') return `${prefix}^BU${orientation},${barHeight},${readable}^FH\\^FD${text}^FS`
+  return `${prefix}^BC${orientation},${barHeight},${readable},N,N,A^FH\\^FD${text}^FS`
+}
 async function zplBitmap(template, rows, columns, gap, marginX, marginY) {
   const cells = rows.flatMap(row => [...row, ...Array(columns - row.length).fill(null)])
-  const dpi = 203, dotsPerMm = dpi / 25.4
+  const dpi = Number(template.dpi) || 203, dotsPerMm = dpi / 25.4
   const widthMm = template.widthMm * columns + gap * (columns - 1) + marginX * 2
   const heightMm = Math.max(template.heightMm + marginY * 2, rows.length * template.heightMm + Math.max(0, rows.length - 1) * gap + marginY * 2)
   const width = Math.ceil(widthMm * dotsPerMm), height = Math.ceil(heightMm * dotsPerMm)
   const canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height
   const ctx = canvas.getContext('2d', { willReadFrequently: true }); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height)
+  let nativeBarcodes = ''
   for (let i = 0; i < cells.length; i++) { const row = cells[i]; if (!row) continue; const cellX = marginX + (i % columns) * (template.widthMm + gap); const cellY = marginY + Math.floor(i / columns) * (template.heightMm + gap)
     for (const object of template.objects) { const x = (cellX + object.x) * dotsPerMm, y = (cellY + object.y) * dotsPerMm, w = object.width * dotsPerMm, h = object.height * dotsPerMm; ctx.save(); ctx.translate(x, y); ctx.rotate(object.rotation * Math.PI / 180)
       if (object.type === 'text') { ctx.fillStyle = object.fill || '#000'; ctx.font = `${object.fontStyle || 'normal'} ${object.fontSize}pt ${object.fontFamily || 'Arial'}`; ctx.textAlign = object.align === 'center' ? 'center' : object.align === 'right' ? 'right' : 'left'; ctx.textBaseline = 'top'; const tx = object.align === 'center' ? w / 2 : object.align === 'right' ? w : 0; ctx.fillText(resolveTextValue(object, row), tx, 0, w) }
-      else { try { const source = object.type === 'image' ? object.src : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(createBarcodeSvg({ ...object, value: resolveBarcodeValue(object, row) }))}`; const image = await loadImage(source); ctx.drawImage(image, 0, 0, w, h) } catch {} }
+      else if (object.type === 'barcode') { const command = nativeZplBarcode(object, resolveBarcodeValue(object, row), Math.round(x), Math.round(y), Math.round(w), Math.round(h)); if (command) nativeBarcodes += command; else { try { const image = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(createBarcodeSvg({ ...object, value: resolveBarcodeValue(object, row) }))}`); ctx.drawImage(image, 0, 0, w, h) } catch {} } }
+      else { try { const image = await loadImage(object.src); ctx.drawImage(image, 0, 0, w, h) } catch {} }
       ctx.restore()
     }
   }
   const pixels = ctx.getImageData(0, 0, width, height).data, bytesPerRow = Math.ceil(width / 8); let hex = ''
   for (let y = 0; y < height; y++) for (let byte = 0; byte < bytesPerRow; byte++) { let value = 0; for (let bit = 0; bit < 8; bit++) { const x = byte * 8 + bit; if (x < width) { const offset = (y * width + x) * 4, luminance = pixels[offset] * .299 + pixels[offset + 1] * .587 + pixels[offset + 2] * .114; if (pixels[offset + 3] > 20 && luminance < 160) value |= 128 >> bit } } hex += value.toString(16).padStart(2, '0').toUpperCase() }
   const total = bytesPerRow * height
-  return `^XA^CI28^PW${width}^LL${height}^MD20^PR2^FO0,0^GFA,${total},${total},${bytesPerRow},${hex}^FS^XZ`
+  return `^XA^CI28^PW${width}^LL${height}^FO0,0^GFA,${total},${total},${bytesPerRow},${hex}^FS${nativeBarcodes}^XZ`
 }
 
 export default function QzDirectPrint() {
